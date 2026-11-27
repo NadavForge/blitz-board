@@ -1,0 +1,42 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>FORGE Blitz Board</title>
+<meta name="robots" content="noindex, nofollow">
+<meta name="theme-color" content="#000000">
+<style>
+html, body { margin: 0; height: 100%; background: #000; color: #A2A29C; font: 15px/1.5 system-ui, -apple-system, "Segoe UI", sans-serif; }
+.wait { height: 100%; display: grid; place-items: center; text-align: center; padding: 0 24px; }
+.mark { font: 800 26px/1 system-ui, sans-serif; letter-spacing: .08em; color: #F2F2EF; }
+.bar { width: 160px; height: 3px; background: #2E2E2B; border-radius: 2px; overflow: hidden; margin: 18px auto 0; }
+.bar i { display: block; width: 40%; height: 100%; background: #E8622A; animation: s 1.1s ease-in-out infinite; }
+@keyframes s { from { transform: translateX(-100%); } to { transform: translateX(260%); } }
+@media (prefers-reduced-motion: reduce) { .bar i { animation: none; } }
+</style>
+</head>
+<body>
+<div class="wait"><div><div class="mark">FORGE</div><div class="bar"><i></i></div><p id="msg" role="status"></p></div></div>
+<script>
+(function () {
+  var API = "https://script.google.com/macros/s/AKfycbwZVGEWqkEgfxaVZ7M4i2UWM4XND04oOouuYfHkLQby0vZIED0pQ7oJKenJDxSeDzkW/exec", KEY = 'bb-page';
+  window.BB_API = API;
+  function show(html) {
+    html = html.replace(/<head>/i, '<head><script>window.BB_API=' + JSON.stringify(API) + '<\/script>');
+    document.open(); document.write(html); document.close();
+  }
+  var cached = null;
+  try { cached = localStorage.getItem(KEY); } catch (e) {}
+  var latest = fetch(API + '?page=1', { cache: 'no-store' }).then(function (r) { if (!r.ok) throw new Error(r.status); return r.text(); });
+  if (cached) {
+    show(cached); // instant; the newest version is saved for next time
+    latest.then(function (h) { if (h && h !== cached && /<html/i.test(h)) try { localStorage.setItem(KEY, h); } catch (e) {} }).catch(function () {});
+  } else {
+    latest.then(function (h) { try { localStorage.setItem(KEY, h); } catch (e) {} show(h); })
+      .catch(function () { document.getElementById('msg').textContent = 'Can\'t reach the board. Check your connection, then refresh.'; });
+  }
+})();
+</script>
+</body>
+</html>

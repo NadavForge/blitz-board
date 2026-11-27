@@ -22,20 +22,40 @@ html, body { margin: 0; height: 100%; background: #000; color: #A2A29C; font: 15
 (function () {
   var API = "https://script.google.com/macros/s/AKfycbwZVGEWqkEgfxaVZ7M4i2UWM4XND04oOouuYfHkLQby0vZIED0pQ7oJKenJDxSeDzkW/exec", KEY = 'bb-page';
   window.BB_API = API;
-  function show(html) {
-    html = html.replace(/<head>/i, '<head><script>window.BB_API=' + JSON.stringify(API) + '<\/script>');
-    document.open(); document.write(html); document.close();
+  function read(k) { try { return JSON.parse(localStorage.getItem(k) || 'null'); } catch (e) { return null; } }
+  function show(html, boot) {
+    var inject = '<script>window.BB_API=' + JSON.stringify(API) + (boot ? ';window.__bbBoot=' + JSON.stringify(boot).split('</').join('<' + String.fromCharCode(92) + '/') : '') + '<\/script>';
+    document.open(); document.write(html.replace(/<head>/i, '<head>' + inject)); document.close();
   }
+  function fail() { document.getElementById('msg').textContent = 'Can\'t reach the board. Check your connection, then refresh.'; }
+  // Back from Slack sign-in: take ?code=... out of the address bar and finish the sign-in in the same trip.
+  var q = new URLSearchParams(location.search), login = null;
+  if (q.get('code') || q.get('error')) { login = { code: q.get('code'), state: q.get('state'), error: q.get('error') }; history.replaceState(null, '', location.pathname); }
   var cached = null;
   try { cached = localStorage.getItem(KEY); } catch (e) {}
-  var latest = fetch(API + '?page=1', { cache: 'no-store' }).then(function (r) { if (!r.ok) throw new Error(r.status); return r.text(); });
-  if (cached) {
-    show(cached); // instant; the newest version is saved for next time
-    latest.then(function (h) { if (h && h !== cached && /<html/i.test(h)) try { localStorage.setItem(KEY, h); } catch (e) {} }).catch(function () {});
-  } else {
-    latest.then(function (h) { try { localStorage.setItem(KEY, h); } catch (e) {} show(h); })
-      .catch(function () { document.getElementById('msg').textContent = 'Can\'t reach the board. Check your connection, then refresh.'; });
+  if (cached && !login) {
+    // Repeat visit: open instantly from the saved copy; the board refreshes its own data. Save the newest page for next time.
+    show(cached);
+    fetch(API + '?page=1', { cache: 'no-store' }).then(function (r) { return r.ok ? r.text() : ''; })
+      .then(function (h) { if (h && h !== cached && /<html/i.test(h)) try { localStorage.setItem(KEY, h); } catch (e) {} }).catch(function () {});
+    return;
   }
+  // First visit (or back from Slack): ONE trip for the page, the sign-in and the board data.
+  if (login) document.getElementById('msg').textContent = 'Signing you in…';
+  var token = { sid: read('bb-sid') || '', pass: read('bb-token') || '' };
+  fetch(API, { method: 'POST', headers: { 'Content-Type': 'text/plain;charset=utf-8' }, body: JSON.stringify({ fn: 'boot', args: [token, login] }) })
+    .then(function (r) { if (!r.ok) throw new Error(r.status); return r.json(); })
+    .then(function (j) {
+      if (!j || !j.ok || !j.result || !j.result.page) throw new Error('bad');
+      var b = j.result;
+      try { localStorage.setItem(KEY, b.page); } catch (e) {}
+      show(b.page, { login: b.login || null, board: b.board || null });
+    })
+    .catch(function () {
+      // Fall back to the page alone; the board will sign in and load data itself.
+      fetch(API + '?page=1', { cache: 'no-store' }).then(function (r) { if (!r.ok) throw 0; return r.text(); })
+        .then(function (h) { show(h); }).catch(fail);
+    });
 })();
 </script>
 </body>
